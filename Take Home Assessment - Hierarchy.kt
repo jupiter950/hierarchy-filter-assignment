@@ -76,8 +76,38 @@ interface Hierarchy {
  * A node is present in the filtered hierarchy iff its node ID passes the predicate and all of its ancestors pass it as well.
  */
 fun Hierarchy.filter(nodeIdPredicate: (Int) -> Boolean): Hierarchy {
-  // todo implement
-  return ArrayBasedHierarchy(IntArray(0), IntArray(0))
+  if (size == 0) return ArrayBasedHierarchy(IntArray(0), IntArray(0))
+
+  val acceptedIds = ArrayList<Int>(size)
+  val acceptedDepths = ArrayList<Int>(size)
+
+  // keeps whether the currently open path from root contains only accepted nodes
+  val pathAccepted = ArrayList<Boolean>()
+
+  for (i in 0 until size) {
+    val nodeId = nodeId(i)
+    val depth = depth(i)
+
+    // maintain stack to represent the current DFS path
+    while (pathAccepted.size > depth) {
+      pathAccepted.removeAt(pathAccepted.lastIndex)
+    }
+
+    val ancestorsAccepted = if (depth == 0) true else pathAccepted.last()
+    val nodeAccepted = ancestorsAccepted && nodeIdPredicate(nodeId)
+
+    pathAccepted.add(nodeAccepted)
+
+    if (nodeAccepted) {
+      acceptedIds.add(nodeId)
+      acceptedDepths.add(depth)
+    }
+  }
+
+  return ArrayBasedHierarchy(
+    acceptedIds.toIntArray(),
+    acceptedDepths.toIntArray(),
+  )
 }
 
 class ArrayBasedHierarchy(
@@ -101,6 +131,57 @@ class FilterTest {
     val filteredExpected: Hierarchy = ArrayBasedHierarchy(
       intArrayOf(1, 2, 5, 8, 10, 11),
       intArrayOf(0, 1, 1, 0, 1, 2))
+    assertEquals(filteredExpected.formatString(), filteredActual.formatString())
+  }
+
+  @Test
+  fun testFilterRejectsRootAndItsSubtree() {
+    val unfiltered: Hierarchy = ArrayBasedHierarchy(
+      intArrayOf(1, 2, 3, 4, 5, 6),
+      intArrayOf(0, 1, 0, 1, 1, 2))
+
+    val filteredActual: Hierarchy = unfiltered.filter { nodeId -> nodeId != 3 }
+    val filteredExpected: Hierarchy = ArrayBasedHierarchy(
+      intArrayOf(1, 2),
+      intArrayOf(0, 1))
+
+    assertEquals(filteredExpected.formatString(), filteredActual.formatString())
+  }
+
+  @Test
+  fun testFilterRejectsParentEvenWhenChildMatches() {
+    val unfiltered: Hierarchy = ArrayBasedHierarchy(
+      intArrayOf(1, 2, 3, 4),
+      intArrayOf(0, 1, 2, 1))
+
+    val filteredActual: Hierarchy = unfiltered.filter { nodeId -> nodeId != 2 }
+    val filteredExpected: Hierarchy = ArrayBasedHierarchy(
+      intArrayOf(1, 4),
+      intArrayOf(0, 1))
+
+    assertEquals(filteredExpected.formatString(), filteredActual.formatString())
+  }
+
+  @Test
+  fun testFilterAcceptsAllNodes() {
+    val unfiltered: Hierarchy = ArrayBasedHierarchy(
+      intArrayOf(10, 11, 12, 13),
+      intArrayOf(0, 1, 1, 0))
+
+    val filteredActual: Hierarchy = unfiltered.filter { true }
+
+    assertEquals(unfiltered.formatString(), filteredActual.formatString())
+  }
+
+  @Test
+  fun testFilterRejectsAllNodes() {
+    val unfiltered: Hierarchy = ArrayBasedHierarchy(
+      intArrayOf(10, 11, 12),
+      intArrayOf(0, 1, 2))
+
+    val filteredActual: Hierarchy = unfiltered.filter { false }
+    val filteredExpected: Hierarchy = ArrayBasedHierarchy(IntArray(0), IntArray(0))
+
     assertEquals(filteredExpected.formatString(), filteredActual.formatString())
   }
 }
